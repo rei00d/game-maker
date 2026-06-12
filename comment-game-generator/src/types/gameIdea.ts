@@ -1,3 +1,5 @@
+import type { GameVisuals } from "./visualSpec";
+
 export type GameTemplateId = "collect-and-run" | "boss-dodge";
 
 export type GameDifficulty = "easy" | "normal" | "chaos";
@@ -57,6 +59,13 @@ export interface GameIdea {
   nextEpisodePrompt: string;
 
   gameParams: GameParams;
+
+  /**
+   * コメント内容から生成された見た目定義。
+   * 古い保存データには存在しないためoptional。
+   * 利用側は resolveVisuals() で必ず補完して使う。
+   */
+  visuals?: GameVisuals;
 
   generatedBy: GeneratedBy;
   createdAt: string;

@@ -11,6 +11,9 @@ import { circleHit, clampToArena } from "../systems/collision";
 import { updateFollowCamera } from "../systems/camera";
 import { dirXZ, distXZ, pickRandom } from "../systems/gameMath";
 import { getDifficultyTuning } from "../systems/difficulty";
+import { resolveVisuals } from "../../utils/visualSpecGenerator";
+import { PlayerAvatar } from "../visuals/PlayerAvatar";
+import { BossAvatar, type BossVisualState } from "../visuals/BossAvatar";
 
 const ARENA_HALF = 15;
 const PLAYER_RADIUS = 0.55;
@@ -44,13 +47,15 @@ const PATTERN_LABEL: Record<PatternId, string> = {
 export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
   const params = useMemo(() => sanitizeParams(idea), [idea]);
   const tuning = useMemo(() => getDifficultyTuning(idea.difficulty), [idea.difficulty]);
+  // 古い履歴データでvisualsが無くても、enemy名からここで自動生成される
+  const visuals = useMemo(() => resolveVisuals(idea), [idea]);
 
   const keysRef = useKeyboardRef();
   const { camera, gl } = useThree();
 
   const playerRef = useRef<THREE.Group>(null);
   const bossRef = useRef<THREE.Group>(null);
-  const bossMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const bossVisualState = useRef<BossVisualState>({ mode: "normal", phase2: false });
   const ringRef = useRef<THREE.Mesh>(null);
   const beamRef = useRef<THREE.Mesh>(null);
   const shockwaveRef = useRef<THREE.Mesh>(null);
@@ -535,21 +540,10 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
     });
 
     // --- ビジュアル更新（予兆・演出） ---
-    const mat = bossMatRef.current;
-    if (mat) {
-      const baseColor = s.phase2 ? "#b03cff" : "#ff4757";
-      if (s.state === "telegraph") {
-        const blink = Math.sin(now * 18) > 0;
-        mat.color.set(blink ? "#ffd23f" : baseColor);
-        mat.emissiveIntensity = 0.9;
-      } else if (s.state === "stagger") {
-        mat.color.set("#3fd2ff");
-        mat.emissiveIntensity = 0.3;
-      } else {
-        mat.color.set(baseColor);
-        mat.emissiveIntensity = 0.55;
-      }
-    }
+    // ボスの状態はBossAvatarがbossVisualStateを読んでオーラ表現する
+    bossVisualState.current.mode =
+      s.state === "telegraph" ? "telegraph" : s.state === "stagger" ? "stagger" : "normal";
+    bossVisualState.current.phase2 = s.phase2;
 
     // 予兆リング（範囲攻撃・ジャンプ着地点）
     const ring = ringRef.current;
@@ -658,49 +652,18 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
         <meshBasicMaterial color="#4a7bb0" transparent opacity={0.7} />
       </mesh>
 
-      {/* ボス（大型立方体 + 目） */}
+      {/* ボス（enemy名に応じた見た目） */}
       <group ref={bossRef} position={[0, 0, -6]}>
-        <mesh position={[0, BOSS_RADIUS, 0]} castShadow>
-          <boxGeometry args={[BOSS_RADIUS * 2, BOSS_RADIUS * 2, BOSS_RADIUS * 2]} />
-          <meshStandardMaterial
-            ref={bossMatRef}
-            color="#ff4757"
-            emissive="#5a0010"
-            emissiveIntensity={0.55}
-          />
-        </mesh>
-        <mesh position={[0.7, BOSS_RADIUS + 0.7, BOSS_RADIUS + 0.05]}>
-          <sphereGeometry args={[0.3, 10, 10]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
-        <mesh position={[-0.7, BOSS_RADIUS + 0.7, BOSS_RADIUS + 0.05]}>
-          <sphereGeometry args={[0.3, 10, 10]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
-        <mesh position={[0.7, BOSS_RADIUS + 0.7, BOSS_RADIUS + 0.2]}>
-          <sphereGeometry args={[0.13, 8, 8]} />
-          <meshBasicMaterial color="#111111" />
-        </mesh>
-        <mesh position={[-0.7, BOSS_RADIUS + 0.7, BOSS_RADIUS + 0.2]}>
-          <sphereGeometry args={[0.13, 8, 8]} />
-          <meshBasicMaterial color="#111111" />
-        </mesh>
+        <BossAvatar
+          spec={visuals.boss}
+          size={BOSS_RADIUS * 2}
+          stateRef={bossVisualState}
+        />
       </group>
 
-      {/* プレイヤー（青いカプセル） */}
+      {/* プレイヤー */}
       <group ref={playerRef} position={[0, 0, 7]}>
-        <mesh position={[0, 0.85, 0]} castShadow>
-          <capsuleGeometry args={[0.45, 0.7, 6, 14]} />
-          <meshStandardMaterial color="#3b9bff" />
-        </mesh>
-        <mesh position={[0.18, 1.15, 0.38]}>
-          <sphereGeometry args={[0.09, 8, 8]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
-        <mesh position={[-0.18, 1.15, 0.38]}>
-          <sphereGeometry args={[0.09, 8, 8]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
+        <PlayerAvatar spec={visuals.player} size={1.6} />
       </group>
 
       {/* 予兆リング（範囲攻撃・着地点） */}

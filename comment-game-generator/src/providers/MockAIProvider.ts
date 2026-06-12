@@ -1,5 +1,6 @@
 import type { AIProvider, GenerateGameIdeaInput } from "./AIProvider";
 import type { GameIdea } from "../types/gameIdea";
+import { buildVisualsForIdea } from "../utils/visualSpecGenerator";
 
 /**
  * 開発・テスト用。常に固定のGameIdeaを返す。
@@ -74,6 +75,8 @@ export class MockAIProvider implements AIProvider {
         obstacleCount: 8,
         chaosLevel: 0,
       },
+
+      visuals: buildVisualsForIdea("カニ", "ラーメン", false),
 
       generatedBy: "mock",
       createdAt: new Date().toISOString(),

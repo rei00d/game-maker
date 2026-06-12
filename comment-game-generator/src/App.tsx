@@ -5,6 +5,7 @@ import { YouTubeKitPanel } from "./components/YouTubeKitPanel";
 import { GamePreviewPanel } from "./components/GamePreviewPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { SampleIdeasPanel } from "./components/SampleIdeasPanel";
+import { VisualTestLab } from "./components/VisualTestLab";
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
           <CommentInputPanel />
           <HistoryPanel />
           <SampleIdeasPanel />
+          <VisualTestLab />
         </div>
         <div className="col col-center">
           <GamePreviewPanel />

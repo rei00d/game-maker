@@ -17,6 +17,10 @@ import {
 import { chaseStep } from "../systems/enemyAI";
 import { updateFollowCamera } from "../systems/camera";
 import { dirXZ, randomArenaPoint } from "../systems/gameMath";
+import { resolveVisuals } from "../../utils/visualSpecGenerator";
+import { PlayerAvatar } from "../visuals/PlayerAvatar";
+import { EnemyAvatar } from "../visuals/EnemyAvatar";
+import { ItemAvatar } from "../visuals/ItemAvatar";
 
 const ARENA_HALF = 16;
 const PLAYER_RADIUS = 0.55;
@@ -88,6 +92,8 @@ const PICKUP_QUIPS = [
  */
 export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps) {
   const params = useMemo(() => sanitizeParams(idea), [idea]);
+  // 古い履歴データでvisualsが無くても、enemy/item名からここで自動生成される
+  const visuals = useMemo(() => resolveVisuals(idea), [idea]);
   const world = useMemo(
     () =>
       buildWorld(
@@ -103,7 +109,7 @@ export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps)
 
   const playerRef = useRef<THREE.Group>(null);
   const enemyRefs = useRef<(THREE.Group | null)[]>([]);
-  const itemRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const itemRefs = useRef<(THREE.Group | null)[]>([]);
 
   const sim = useRef({
     playerPos: new THREE.Vector3(0, 0, 0),
@@ -154,7 +160,7 @@ export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps)
     itemRefs.current.forEach((m, i) => {
       if (!m) return;
       m.rotation.y += dt * 2.4;
-      m.position.y = 0.7 + Math.sin(now * 2.5 + i) * 0.18;
+      m.position.y = 0.45 + Math.sin(now * 2.5 + i) * 0.15;
     });
 
     updateFollowCamera(camera, s.playerPos, dt);
@@ -278,8 +284,6 @@ export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps)
     });
   });
 
-  const rageColor = "#ff2e4d";
-
   return (
     <>
       <color attach="background" args={["#101826"]} />
@@ -333,42 +337,25 @@ export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps)
         </mesh>
       ))}
 
-      {/* アイテム（黄色い球） */}
+      {/* アイテム（item名に応じた見た目） */}
       {world.items.map((it, i) => (
-        <mesh
+        <group
           key={`item-${i}`}
-          position={[it.x, 0.7, it.z]}
-          castShadow
+          position={[it.x, 0.45, it.z]}
           ref={(el) => {
             itemRefs.current[i] = el;
           }}
         >
-          <sphereGeometry args={[ITEM_RADIUS, 16, 16]} />
-          <meshStandardMaterial
-            color="#ffd23f"
-            emissive="#b8860b"
-            emissiveIntensity={0.6}
-          />
-        </mesh>
+          <ItemAvatar spec={visuals.item} />
+        </group>
       ))}
 
-      {/* プレイヤー（青いカプセル） */}
+      {/* プレイヤー */}
       <group ref={playerRef}>
-        <mesh position={[0, 0.85, 0]} castShadow>
-          <capsuleGeometry args={[0.45, 0.7, 6, 14]} />
-          <meshStandardMaterial color="#3b9bff" />
-        </mesh>
-        <mesh position={[0.18, 1.15, 0.38]}>
-          <sphereGeometry args={[0.09, 8, 8]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
-        <mesh position={[-0.18, 1.15, 0.38]}>
-          <sphereGeometry args={[0.09, 8, 8]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
+        <PlayerAvatar spec={visuals.player} size={1.6} />
       </group>
 
-      {/* 敵（赤い球） */}
+      {/* 敵（enemy名に応じた見た目。複数体は色味・サイズが少し変わる） */}
       {world.enemySpawns.map((sp, i) => (
         <group
           key={`enemy-${i}`}
@@ -377,18 +364,7 @@ export function CollectAndRunGame({ idea, paused, onFinish }: GameTemplateProps)
             enemyRefs.current[i] = el;
           }}
         >
-          <mesh position={[0, ENEMY_RADIUS, 0]} castShadow>
-            <sphereGeometry args={[ENEMY_RADIUS, 18, 18]} />
-            <meshStandardMaterial color={rageColor} emissive="#7a0015" emissiveIntensity={0.5} />
-          </mesh>
-          <mesh position={[0.26, ENEMY_RADIUS + 0.25, 0.55]}>
-            <sphereGeometry args={[0.12, 8, 8]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
-          <mesh position={[-0.26, ENEMY_RADIUS + 0.25, 0.55]}>
-            <sphereGeometry args={[0.12, 8, 8]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
+          <EnemyAvatar spec={visuals.enemy} variant={i} size={1.5} />
         </group>
       ))}
     </>

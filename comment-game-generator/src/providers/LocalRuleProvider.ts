@@ -18,6 +18,7 @@ import {
 } from "../utils/textExtract";
 import { generateGameTitle } from "../utils/titleGenerator";
 import { buildYoutubeKit } from "../utils/youtubeCopyGenerator";
+import { buildVisualsForIdea } from "../utils/visualSpecGenerator";
 import { TEMPLATE_DEFAULT_PARAMS, clamp } from "../utils/defaults";
 import { getDifficultyTuning } from "../game/systems/difficulty";
 
@@ -135,6 +136,8 @@ export class LocalRuleProvider implements AIProvider {
       ...kit,
 
       gameParams: buildParams(template, input.difficulty, input.duration),
+
+      visuals: buildVisualsForIdea(enemy, item, isBoss),
 
       generatedBy: "local",
       createdAt: new Date().toISOString(),

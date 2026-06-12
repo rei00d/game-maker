@@ -148,6 +148,51 @@ AIの仕事は「コメント → GameIdea JSON」の変換だけです。どの
 - 巨大たこ焼きを倒すゲーム
 - 暴走する目覚まし時計と戦うゲーム
 
+## Procedural Visual Identity System（VisualSpec）
+
+コメント内容に応じて、敵・ボス・アイテム・プレイヤーの**3Dの見た目**が変わる仕組みです。外部画像・外部3Dモデルは一切使わず、Three.jsのプリミティブ形状(球・箱・円柱・カプセル・コーン)の組み合わせだけで「それっぽさ」を作ります。
+
+### 仕組み
+
+```
+enemy / item 名（例: "カニ", "ラーメン"）
+  ↓ createVisualSpecFromText(label, role)   … 日本語キーワード判定
+VisualSpec JSON （archetype / bodyShape / colorPalette / parts / animationStyle）
+  ↓ VisualAvatar / BossAvatar / EnemyAvatar / ItemAvatar / PlayerAvatar
+プリミティブ形状の組み合わせとして3D描画
+```
+
+- `VisualSpec` は [src/types/visualSpec.ts](src/types/visualSpec.ts) で定義。「体の形」「色」「目・脚・ハサミ・車輪・文字盤などのパーツ」「待機アニメ」を記述するJSONです
+- 生成は [src/utils/visualSpecGenerator.ts](src/utils/visualSpecGenerator.ts)。キーワードに当たらないlabelでも、**hashから決定的に**色と形が決まる(同じlabelなら毎回同じ見た目)
+- GameIdeaには `visuals: { player, enemy, item, boss? }` として埋め込まれ、zodで検証されます
+- **visualsが無い古い履歴データでも落ちません。** テンプレート側が `resolveVisuals()` でenemy/item名からその場で自動生成します
+- boss-dodgeの第二形態・予兆・攻撃チャンスは、造形を保ったまま半透明オーラ(黄点滅/水色/紫)で表現します([BossAvatar.tsx](src/game/visuals/BossAvatar.tsx))
+
+### 対応している見た目キーワード(抜粋)
+
+| キーワード | 見た目 |
+|---|---|
+| カニ / エビ | 赤い球体 + 横向きの脚6本 + ハサミ |
+| たこ焼き | 茶色い球 + ソース線 + 青のり + つまようじ |
+| プリン | 黄色いテーパー円柱 + カラメル + ぷるぷる |
+| 目覚まし時計 / 時計 | 丸い本体 + 文字盤と針 + ベル2つ + 足 |
+| 自販機 | 縦長の箱 + 商品窓 + ボタン + 投入口 + 取り出し口 |
+| 冷蔵庫 | 白い縦長箱 + ドア線 + 取っ手 + 足 |
+| 掃除機 | 円柱 + 車輪 + ノズル + ハンドル |
+| 鳥系 | 球 + くちばし + 翼 + ふわふわ浮遊 |
+| 店長・人間系 | カプセル + 腕 + 脚 + のしのし歩き |
+| ロボ / 幽霊 / スライム / 猫犬クマ / 雲 / 植物 / 車 | それぞれ専用ルールあり |
+| ラーメン / 靴下 / レシート / 卵 / ポテト / スプーン | アイテム専用の造形([ItemAvatar.tsx](src/game/visuals/ItemAvatar.tsx)) |
+
+確認は左カラムの **🧪 Visual Test Lab** パネルでできます(代表11ラベルを一覧表示、ドラッグで回転)。
+
+### 新しい見た目パターンを追加する方法
+
+1. [src/utils/visualSpecGenerator.ts](src/utils/visualSpecGenerator.ts) の `RULES` 配列にキーワードとVisualSpecの組み立てを追加する(基本はこれだけ)
+2. 専用パーツが必要なら [src/game/visuals/VisualParts.tsx](src/game/visuals/VisualParts.tsx) に部品を追加し、`VisualSpec.parts` にフラグを足して [VisualAvatar.tsx](src/game/visuals/VisualAvatar.tsx) で分岐する
+3. 収集アイテムの専用造形は [ItemAvatar.tsx](src/game/visuals/ItemAvatar.tsx) の `detectItemKind` とコンポーネントを追加する
+4. Visual Test Labの `TEST_ENTRIES` にラベルを足して見た目を確認する
+
 ## 今後追加予定のテンプレート
 
 - `fixed-camera-horror` — 固定カメラの探索ホラー風

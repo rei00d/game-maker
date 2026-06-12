@@ -34,6 +34,74 @@ export const GameParamsSchema = z.object({
 const str = (def: string) => z.string().catch(def);
 const strArr = z.array(z.string()).catch([]);
 
+// ---- VisualSpec (見た目定義) ----
+
+const ColorPaletteSchema = z
+  .object({
+    primary: z.string().catch("#ff4757"),
+    secondary: z.string().catch("#7a1020"),
+    accent: z.string().catch("#ffd23f"),
+  })
+  .catch({ primary: "#ff4757", secondary: "#7a1020", accent: "#ffd23f" });
+
+const VisualPartsSpecSchema = z
+  .object({
+    eyes: z.boolean().optional().catch(undefined),
+    mouth: z.boolean().optional().catch(undefined),
+    legs: z.coerce.number().min(0).max(12).optional().catch(undefined),
+    arms: z.coerce.number().min(0).max(8).optional().catch(undefined),
+    horns: z.boolean().optional().catch(undefined),
+    wheels: z.coerce.number().min(0).max(8).optional().catch(undefined),
+    antenna: z.boolean().optional().catch(undefined),
+    buttons: z.boolean().optional().catch(undefined),
+    spikes: z.boolean().optional().catch(undefined),
+    tentacles: z.coerce.number().min(0).max(10).optional().catch(undefined),
+    sauceLines: z.boolean().optional().catch(undefined),
+    clockFace: z.boolean().optional().catch(undefined),
+    vendingButtons: z.boolean().optional().catch(undefined),
+    foodToppings: z.boolean().optional().catch(undefined),
+    beak: z.boolean().optional().catch(undefined),
+  })
+  .catch({});
+
+export const VisualSpecSchema = z.object({
+  label: z.string().catch(""),
+  archetype: z
+    .enum([
+      "food",
+      "animal",
+      "machine",
+      "humanoid",
+      "ghost",
+      "object",
+      "vehicle",
+      "slime",
+      "plant",
+      "unknown",
+    ])
+    .catch("unknown"),
+  bodyShape: z
+    .enum(["sphere", "box", "capsule", "cylinder", "stack", "flat", "irregular"])
+    .catch("sphere"),
+  colorPalette: ColorPaletteSchema,
+  parts: VisualPartsSpecSchema,
+  scale: z.coerce.number().min(0.2).max(3).catch(1),
+  animationStyle: z
+    .enum(["bounce", "float", "spin", "wobble", "stomp", "roll", "idle"])
+    .catch("idle"),
+});
+
+/** visualsはoptional。壊れていたらundefinedに落とし、利用側がresolveVisualsで補完する。 */
+const GameVisualsSchema = z
+  .object({
+    player: VisualSpecSchema,
+    enemy: VisualSpecSchema,
+    item: VisualSpecSchema,
+    boss: VisualSpecSchema.optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+
 /**
  * 保存・復元用のスキーマ。
  * 不正な値はcatchでdefault値に補正されるため、parseはほぼ常に成功する。
@@ -79,6 +147,8 @@ export const GameIdeaSchema = z.object({
     playerHp: 3,
   }),
 
+  visuals: GameVisualsSchema,
+
   generatedBy: GeneratedBySchema.catch("local"),
   createdAt: str(new Date(0).toISOString()),
 });
@@ -109,6 +179,7 @@ export const LooseGameIdeaSchema = z.object({
   outroScript: z.string().optional().catch(undefined),
   nextEpisodePrompt: z.string().optional().catch(undefined),
   gameParams: GameParamsSchema.partial().optional().catch(undefined),
+  visuals: GameVisualsSchema,
 });
 
 export type LooseGameIdea = z.infer<typeof LooseGameIdeaSchema>;
@@ -165,6 +236,7 @@ export function mergeIdeaWithBase(
     outroScript: nonEmpty(loose.outroScript, base.outroScript),
     nextEpisodePrompt: nonEmpty(loose.nextEpisodePrompt, base.nextEpisodePrompt),
     gameParams: { ...base.gameParams, ...(loose.gameParams ?? {}) },
+    visuals: loose.visuals ?? base.visuals,
     generatedBy,
   };
 }
