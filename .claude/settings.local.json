@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(New-Item -ItemType Directory -Force \"D:\\\\codex-made-apps\\\\comment-game-generator\")"
+    ]
+  }
+}

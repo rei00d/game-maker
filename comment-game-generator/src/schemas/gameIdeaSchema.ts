@@ -1,0 +1,179 @@
+import { z } from "zod";
+import type { GameIdea } from "../types/gameIdea";
+
+export const GameTemplateIdSchema = z.enum(["collect-and-run", "boss-dodge"]);
+export const GameDifficultySchema = z.enum(["easy", "normal", "chaos"]);
+export const VideoDurationSchema = z.enum(["shorts", "long"]);
+export const GeneratedBySchema = z.enum([
+  "local",
+  "mock",
+  "openai",
+  "claude",
+  "gemini",
+  "openrouter",
+]);
+
+const numField = (def: number, min: number, max: number) =>
+  z.coerce.number().min(min).max(max).catch(def);
+
+const optionalNum = (min: number, max: number) =>
+  z.coerce.number().min(min).max(max).optional().catch(undefined);
+
+export const GameParamsSchema = z.object({
+  timeLimit: numField(60, 10, 600),
+  itemCount: numField(8, 0, 40),
+  enemyCount: numField(2, 0, 12),
+  enemySpeed: numField(3.2, 0.5, 12),
+  playerSpeed: numField(5.4, 1, 14),
+  playerHp: numField(3, 1, 20),
+  bossHp: optionalNum(1, 200),
+  obstacleCount: optionalNum(0, 30),
+  chaosLevel: optionalNum(0, 10),
+});
+
+const str = (def: string) => z.string().catch(def);
+const strArr = z.array(z.string()).catch([]);
+
+/**
+ * 保存・復元用のスキーマ。
+ * 不正な値はcatchでdefault値に補正されるため、parseはほぼ常に成功する。
+ */
+export const GameIdeaSchema = z.object({
+  id: z.string().min(1),
+  sourceComment: str(""),
+
+  title: str("無題のゲーム"),
+  template: GameTemplateIdSchema.catch("collect-and-run"),
+  genre: str("アクション"),
+  concept: str(""),
+
+  playerGoal: str(""),
+  enemy: str("謎の生物"),
+  item: str("コイン"),
+
+  winCondition: str(""),
+  loseCondition: str(""),
+  specialRule: str(""),
+
+  difficulty: GameDifficultySchema.catch("normal"),
+  duration: VideoDurationSchema.catch("long"),
+
+  videoHook: str(""),
+  highlightMoment: str(""),
+
+  youtubeTitles: strArr,
+  thumbnailTexts: strArr,
+  introScript: str(""),
+  reactionLines: strArr,
+  winLine: str(""),
+  loseLine: str(""),
+  outroScript: str(""),
+  nextEpisodePrompt: str(""),
+
+  gameParams: GameParamsSchema.catch({
+    timeLimit: 60,
+    itemCount: 8,
+    enemyCount: 2,
+    enemySpeed: 3.2,
+    playerSpeed: 5.4,
+    playerHp: 3,
+  }),
+
+  generatedBy: GeneratedBySchema.catch("local"),
+  createdAt: str(new Date(0).toISOString()),
+});
+
+/**
+ * AIレスポンス検証用のゆるいスキーマ。
+ * 全フィールドoptionalで、型が合わない値はundefinedに落とす。
+ */
+export const LooseGameIdeaSchema = z.object({
+  title: z.string().optional().catch(undefined),
+  template: GameTemplateIdSchema.optional().catch(undefined),
+  genre: z.string().optional().catch(undefined),
+  concept: z.string().optional().catch(undefined),
+  playerGoal: z.string().optional().catch(undefined),
+  enemy: z.string().optional().catch(undefined),
+  item: z.string().optional().catch(undefined),
+  winCondition: z.string().optional().catch(undefined),
+  loseCondition: z.string().optional().catch(undefined),
+  specialRule: z.string().optional().catch(undefined),
+  videoHook: z.string().optional().catch(undefined),
+  highlightMoment: z.string().optional().catch(undefined),
+  youtubeTitles: z.array(z.string()).optional().catch(undefined),
+  thumbnailTexts: z.array(z.string()).optional().catch(undefined),
+  introScript: z.string().optional().catch(undefined),
+  reactionLines: z.array(z.string()).optional().catch(undefined),
+  winLine: z.string().optional().catch(undefined),
+  loseLine: z.string().optional().catch(undefined),
+  outroScript: z.string().optional().catch(undefined),
+  nextEpisodePrompt: z.string().optional().catch(undefined),
+  gameParams: GameParamsSchema.partial().optional().catch(undefined),
+});
+
+export type LooseGameIdea = z.infer<typeof LooseGameIdeaSchema>;
+
+function nonEmpty(v: string | undefined, fallback: string): string {
+  return v && v.trim().length > 0 ? v.trim() : fallback;
+}
+
+function padList(v: string[] | undefined, fallback: string[], count: number): string[] {
+  const cleaned = (v ?? []).map((s) => s.trim()).filter(Boolean);
+  const merged = [...cleaned];
+  for (const f of fallback) {
+    if (merged.length >= count) break;
+    if (!merged.includes(f)) merged.push(f);
+  }
+  return merged.slice(0, Math.max(count, cleaned.length));
+}
+
+/**
+ * AIの出力(raw)をzodで検証し、欠けている値・壊れた値を
+ * LocalRuleProviderが作ったbaseで補ってGameIdeaを完成させる。
+ */
+export function mergeIdeaWithBase(
+  raw: unknown,
+  base: GameIdea,
+  generatedBy: GameIdea["generatedBy"]
+): GameIdea {
+  let loose: LooseGameIdea = {};
+  try {
+    loose = LooseGameIdeaSchema.parse(raw ?? {});
+  } catch {
+    loose = {};
+  }
+  return {
+    ...base,
+    title: nonEmpty(loose.title, base.title),
+    template: loose.template ?? base.template,
+    genre: nonEmpty(loose.genre, base.genre),
+    concept: nonEmpty(loose.concept, base.concept),
+    playerGoal: nonEmpty(loose.playerGoal, base.playerGoal),
+    enemy: nonEmpty(loose.enemy, base.enemy),
+    item: nonEmpty(loose.item, base.item),
+    winCondition: nonEmpty(loose.winCondition, base.winCondition),
+    loseCondition: nonEmpty(loose.loseCondition, base.loseCondition),
+    specialRule: nonEmpty(loose.specialRule, base.specialRule),
+    videoHook: nonEmpty(loose.videoHook, base.videoHook),
+    highlightMoment: nonEmpty(loose.highlightMoment, base.highlightMoment),
+    youtubeTitles: padList(loose.youtubeTitles, base.youtubeTitles, 5),
+    thumbnailTexts: padList(loose.thumbnailTexts, base.thumbnailTexts, 5),
+    introScript: nonEmpty(loose.introScript, base.introScript),
+    reactionLines: padList(loose.reactionLines, base.reactionLines, 5),
+    winLine: nonEmpty(loose.winLine, base.winLine),
+    loseLine: nonEmpty(loose.loseLine, base.loseLine),
+    outroScript: nonEmpty(loose.outroScript, base.outroScript),
+    nextEpisodePrompt: nonEmpty(loose.nextEpisodePrompt, base.nextEpisodePrompt),
+    gameParams: { ...base.gameParams, ...(loose.gameParams ?? {}) },
+    generatedBy,
+  };
+}
+
+/** localStorageから読んだ生データをGameIdeaに復元する。壊れていたらnull。 */
+export function parseStoredIdea(raw: unknown): GameIdea | null {
+  try {
+    return GameIdeaSchema.parse(raw) as GameIdea;
+  } catch {
+    return null;
+  }
+}
