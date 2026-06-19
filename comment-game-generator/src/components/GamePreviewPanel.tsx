@@ -3,9 +3,17 @@ import { useAppStore } from "../store/appStore";
 import { GameRuntime } from "../game/GameRuntime";
 import { getTemplateDefinition } from "../game/templateRegistry";
 
+const MODEL_GEN_LABEL: Record<string, string | null> = {
+  idle: null,
+  generating: "🧊 AIモデル生成中…",
+  done: "🧊 AIモデル適用済み",
+  failed: "🧊 AIモデル生成失敗(プリミティブ表示)",
+};
+
 export function GamePreviewPanel() {
   const idea = useAppStore((s) => s.currentIdea);
   const aspect = useAppStore((s) => s.aspect);
+  const modelGenStatus = useAppStore((s) => s.modelGenStatus);
   const [playing, setPlaying] = useState(false);
 
   // 別の企画を読み込んだらプレイ状態をリセット
@@ -20,6 +28,9 @@ export function GamePreviewPanel() {
       <h2 className="panel-title">
         🕹 Game Preview
         {idea && <span className="panel-title-sub">{idea.title}</span>}
+        {MODEL_GEN_LABEL[modelGenStatus] && (
+          <span className="modelgen-badge">{MODEL_GEN_LABEL[modelGenStatus]}</span>
+        )}
       </h2>
       <div className={`stage-frame ${aspectClass}`}>
         {!idea ? (

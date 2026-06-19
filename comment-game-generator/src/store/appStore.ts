@@ -9,6 +9,12 @@ import {
 } from "../services/storageService";
 import { generateGameIdea } from "../services/generateGameIdea";
 import { getConfiguredProviderName } from "../providers/providerFactory";
+import {
+  enrichIdeaWithGeneratedModel,
+  isModelGenAvailable,
+} from "../services/modelGenService";
+
+export type ModelGenStatus = "idle" | "generating" | "done" | "failed";
 
 interface AppState {
   comment: string;
@@ -23,6 +29,8 @@ interface AppState {
   configuredProvider: string;
   lastProviderUsed: string | null;
   lastFallbackUsed: boolean;
+  /** AI 3Dモデル生成(β)の状態。MESHY_API_KEYが無ければ常にidle */
+  modelGenStatus: ModelGenStatus;
 
   setComment: (c: string) => void;
   setDifficulty: (d: GameDifficulty) => void;
@@ -50,6 +58,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   configuredProvider: getConfiguredProviderName(),
   lastProviderUsed: null,
   lastFallbackUsed: false,
+  modelGenStatus: "idle",
 
   setComment: (c) => set({ comment: c }),
 
@@ -86,6 +95,32 @@ export const useAppStore = create<AppState>((set, get) => ({
         lastProviderUsed: outcome.providerName,
         lastFallbackUsed: outcome.fallbackUsed,
       });
+
+      // AI 3Dモデル生成(β): キーがあれば裏で生成し、完了したら差し替える。
+      // 数分かかることがあるが、企画表示やプレイはブロックしない。
+      if (isModelGenAvailable()) {
+        set({ modelGenStatus: "generating" });
+        void enrichIdeaWithGeneratedModel(outcome.idea)
+          .then((updated) => {
+            if (!updated) {
+              set({ modelGenStatus: "failed" });
+              return;
+            }
+            const newHistory = get().history.map((e) =>
+              e.idea.id === updated.id ? { ...e, idea: updated } : e
+            );
+            saveHistory(newHistory);
+            set({
+              history: newHistory,
+              modelGenStatus: "done",
+              currentIdea:
+                get().currentIdea?.id === updated.id ? updated : get().currentIdea,
+            });
+          })
+          .catch(() => set({ modelGenStatus: "failed" }));
+      } else {
+        set({ modelGenStatus: "idle" });
+      }
     } finally {
       set({ generating: false });
     }

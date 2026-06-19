@@ -186,12 +186,50 @@ VisualSpec JSON （archetype / bodyShape / colorPalette / parts / animationStyle
 
 確認は左カラムの **🧪 Visual Test Lab** パネルでできます(代表11ラベルを一覧表示、ドラッグで回転)。
 
+### ハイブリッド見た目パイプライン
+
+見た目は次の3層のハイブリッドで決まります。上の層が使えないとき、自動的に下の層へフォールバックするため、**どの層が欠けてもゲームは止まりません**。
+
+```
+1. 外部glTFモデル     … modelRegistry / AI生成モデルにヒットしたら最優先
+   ↓ (モデルなし・404・ロード失敗)
+2. キーワード辞書      … RULESにヒットした手調整のプリミティブ組み立て
+   ↓ (辞書ミス)
+3. AI VisualSpec      … LLMが「部品の組み立て方」をJSONで提案(APIキーがある場合)
+   ↓ (キーなし・AI失敗)
+4. hashフォールバック  … labelから決定的に色・形が決まる謎マスコット
+```
+
+**第1層: 外部glTFモデル(modelUrl)**
+
+- `public/models/` にglTF/glbファイルを置き、[src/utils/modelRegistry.ts](src/utils/modelRegistry.ts) にキーワードとパスを登録すると、その語を含む敵・ボス・アイテムがモデル表示になります
+- モデルは自動で「身長1に正規化+足元接地」されるので、サイズ調整は`scale`オプションだけで済みます
+- サンプルとして自前生成の「ちくわ」モデル([scripts/makeChikuwaModel.mjs](scripts/makeChikuwaModel.mjs)で生成)を同梱。Visual Test Labで確認できます
+- ボスのオーラ演出(予兆/攻撃チャンス/第二形態)はモデル表示でもそのまま機能します
+- ⚠️ 配布モデルを使う場合はCC0などYouTube収益化で使えるライセンスか確認してください
+
+**第2〜3層: AIによるVisualSpec生成**
+
+AIProvider(openai / claude / gemini / openrouter)を設定している場合、AIはGameIdeaと一緒に`visuals`(VisualSpec)も生成します。LLMは「ちくわ=ベージュの輪、焼き色の縞」のような知識を持っているため、**辞書にない語でも部品語彙(torus, stripes, hat, tail等)に翻訳してそれっぽい見た目を作れます**。
+
+マージの優先順位は「辞書ヒット > AI提案」です。手調整済みのカニやプリンがAIの出力で上書きされることはなく、辞書から漏れた語(unknown)だけがAI提案で置き換わります。AIにmodelUrlを指定させることはできません(モデルはローカル管理)。
+
+**AI 3Dモデル自動生成(β)**
+
+`.env` に `MESHY_API_KEY` を設定すると、Generate後に敵/ボスの3Dモデルを **Meshy text-to-3D** で裏生成し、完了し次第ゲームに差し替えます(Game Previewに「🧊 AIモデル生成中…」と表示)。
+
+- 生成には数分かかりますが、企画表示・プレイはブロックしません(収録前に仕込んでおく運用を想定)
+- 生成結果はlabelごとにlocalStorageへキャッシュされ、同じ敵を二度生成しません
+- 失敗・タイムアウト時はプリミティブ表示のまま続行します
+- ⚠️ ブラウザから直接APIを叩くためCORSで弾かれる環境があります。その場合はプロキシ経由にしてください(β機能)
+
 ### 新しい見た目パターンを追加する方法
 
 1. [src/utils/visualSpecGenerator.ts](src/utils/visualSpecGenerator.ts) の `RULES` 配列にキーワードとVisualSpecの組み立てを追加する(基本はこれだけ)
 2. 専用パーツが必要なら [src/game/visuals/VisualParts.tsx](src/game/visuals/VisualParts.tsx) に部品を追加し、`VisualSpec.parts` にフラグを足して [VisualAvatar.tsx](src/game/visuals/VisualAvatar.tsx) で分岐する
 3. 収集アイテムの専用造形は [ItemAvatar.tsx](src/game/visuals/ItemAvatar.tsx) の `detectItemKind` とコンポーネントを追加する
-4. Visual Test Labの `TEST_ENTRIES` にラベルを足して見た目を確認する
+4. 外部3Dモデルを使う場合は `public/models/` にglTF/glbを置いて [src/utils/modelRegistry.ts](src/utils/modelRegistry.ts) に登録する
+5. Visual Test Labの `TEST_ENTRIES` にラベルを足して見た目を確認する
 
 ## 今後追加予定のテンプレート
 

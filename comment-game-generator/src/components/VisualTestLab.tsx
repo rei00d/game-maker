@@ -10,6 +10,7 @@ import { ItemAvatar } from "../game/visuals/ItemAvatar";
 const TEST_ENTRIES: { label: string; role: VisualRole }[] = [
   { label: "カニ", role: "enemy" },
   { label: "巨大な掃除機", role: "enemy" },
+  { label: "ちくわ", role: "enemy" }, // 外部glTFモデル表示のサンプル
   { label: "ラーメン", role: "item" },
   { label: "巨大プリン", role: "boss" },
   { label: "巨大たこ焼き", role: "boss" },

@@ -4,6 +4,7 @@ import { Stars } from "@react-three/drei";
 import * as THREE from "three";
 import type { GameTemplateProps } from "../../types/templates";
 import { sanitizeParams, pickResultComment } from "../../utils/defaults";
+import { resolveModifierEffects, modifierHintText } from "../../utils/modifiers";
 import { useGameHudStore } from "../gameHudStore";
 import { useKeyboardRef } from "../useKeyboard";
 import { readMoveVector } from "../systems/movement";
@@ -49,6 +50,12 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
   const tuning = useMemo(() => getDifficultyTuning(idea.difficulty), [idea.difficulty]);
   // 古い履歴データでvisualsが無くても、enemy名からここで自動生成される
   const visuals = useMemo(() => resolveVisuals(idea), [idea]);
+  // コメント由来の特殊ルール（boss-dodgeでは暗闇/氷床/倍速が有効）
+  const effects = useMemo(
+    () => resolveModifierEffects(idea.modifiers, "boss-dodge"),
+    [idea.modifiers]
+  );
+  const modHint = useMemo(() => modifierHintText(idea.modifiers), [idea.modifiers]);
 
   const keysRef = useKeyboardRef();
   const { camera, gl } = useThree();
@@ -66,11 +73,13 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
 
   const sim = useRef({
     playerPos: new THREE.Vector3(0, 0, 7),
+    playerVel: new THREE.Vector3(0, 0, 0), // 氷床の慣性用
     playerHp: params.playerHp,
     iframeUntil: 0,
     dodgeCdUntil: 0,
     attackCdUntil: 0,
     shiftWasDown: false,
+    bannerShown: false,
 
     bossPos: new THREE.Vector3(0, 0, -6),
     bossHp: params.bossHp,
@@ -117,7 +126,9 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
       maxHp: params.playerHp,
       bossHp: params.bossHp,
       bossMaxHp: params.bossHp,
-      controlsHint: "WASD移動 / Spaceかクリックで攻撃 / Shiftで回避",
+      controlsHint: modHint
+        ? `WASD移動 / Spaceかクリックで攻撃 / Shiftで回避　｜　🎲 ${modHint}`
+        : "WASD移動 / Spaceかクリックで攻撃 / Shiftで回避",
     });
     camera.position.set(0, 12, 18);
     camera.lookAt(0, 1, 0);
@@ -321,7 +332,8 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
   };
 
   useFrame((state, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    // 倍速モディファイアでシミュレーション時間を加速する
+    const dt = Math.min(rawDt, 0.05) * effects.timeScale;
     const s = sim.current;
     const now = state.clock.elapsedTime;
 
@@ -345,6 +357,12 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
 
     if (paused || s.done) return;
 
+    // 開始時に一度だけ特殊ルールを大きく表示
+    if (!s.bannerShown && modHint) {
+      s.bannerShown = true;
+      hud.getState().showMessage(`特殊ルール: ${modHint}`, "big", 2600);
+    }
+
     s.elapsed += dt;
     const timeLeft = params.timeLimit - s.elapsed;
     const shown = Math.max(0, Math.ceil(timeLeft));
@@ -361,8 +379,18 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
     // --- プレイヤー入力 ---
     const keys = keysRef.current;
     const mv = readMoveVector(keys);
-    s.playerPos.x += mv.x * params.playerSpeed * dt;
-    s.playerPos.z += mv.z * params.playerSpeed * dt;
+    if (effects.slippery) {
+      // 氷床: 目標速度へ鈍く追従し、離しても慣性で滑る
+      const moving = mv.x !== 0 || mv.z !== 0;
+      const k = Math.min(1, (moving ? 3.0 : 1.6) * dt);
+      s.playerVel.x += (mv.x * params.playerSpeed - s.playerVel.x) * k;
+      s.playerVel.z += (mv.z * params.playerSpeed - s.playerVel.z) * k;
+      s.playerPos.x += s.playerVel.x * dt;
+      s.playerPos.z += s.playerVel.z * dt;
+    } else {
+      s.playerPos.x += mv.x * params.playerSpeed * dt;
+      s.playerPos.z += mv.z * params.playerSpeed * dt;
+    }
     clampToArena(s.playerPos, ARENA_HALF, PLAYER_RADIUS);
 
     // 回避（Shift）: 短いダッシュ + 無敵時間
@@ -627,20 +655,32 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
   return (
     <>
       <color attach="background" args={["#0b0e1a"]} />
-      <fog attach="fog" args={["#0b0e1a", 35, 80]} />
-      <Stars radius={60} depth={30} count={1500} factor={3} fade />
-      <ambientLight intensity={0.55} />
-      <directionalLight
-        position={[10, 20, 6]}
-        intensity={1.0}
-        castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
+      <fog
+        attach="fog"
+        args={effects.darkness ? ["#04050c", 14, 40] : ["#0b0e1a", 35, 80]}
       />
+      <Stars radius={60} depth={30} count={1500} factor={3} fade />
+      {effects.darkness ? (
+        <>
+          <ambientLight intensity={0.12} />
+          <directionalLight position={[10, 20, 6]} intensity={0.2} color="#9bb5ff" />
+        </>
+      ) : (
+        <>
+          <ambientLight intensity={0.55} />
+          <directionalLight
+            position={[10, 20, 6]}
+            intensity={1.0}
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
+            shadow-camera-left={-20}
+            shadow-camera-right={20}
+            shadow-camera-top={20}
+            shadow-camera-bottom={-20}
+          />
+        </>
+      )}
 
       {/* ステージ */}
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
@@ -664,6 +704,15 @@ export function BossDodgeGame({ idea, paused, onFinish }: GameTemplateProps) {
       {/* プレイヤー */}
       <group ref={playerRef} position={[0, 0, 7]}>
         <PlayerAvatar spec={visuals.player} size={1.6} />
+        {effects.darkness && (
+          <pointLight
+            position={[0, 2.4, 0]}
+            intensity={18}
+            distance={14}
+            decay={2}
+            color="#ffe6b0"
+          />
+        )}
       </group>
 
       {/* 予兆リング（範囲攻撃・着地点） */}
