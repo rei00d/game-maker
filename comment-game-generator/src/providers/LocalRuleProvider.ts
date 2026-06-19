@@ -19,6 +19,7 @@ import {
 import { generateGameTitle } from "../utils/titleGenerator";
 import { buildYoutubeKit } from "../utils/youtubeCopyGenerator";
 import { buildVisualsForIdea } from "../utils/visualSpecGenerator";
+import { detectModifiers, getModifiers } from "../utils/modifiers";
 import { TEMPLATE_DEFAULT_PARAMS, clamp } from "../utils/defaults";
 import { getDifficultyTuning } from "../game/systems/difficulty";
 
@@ -87,6 +88,11 @@ export class LocalRuleProvider implements AIProvider {
         ? seededPick(FALLBACK_WEAPONS, seed, 13)
         : seededPick(FALLBACK_ITEMS, seed, 17));
 
+    const modifiers = detectModifiers(comment);
+    const modifierRule = getModifiers(modifiers)
+      .map((m) => `${m.label}（${m.description}）`)
+      .join(" / ");
+
     const title = generateGameTitle(template, enemy, item, seed);
     const kit = buildYoutubeKit({
       title,
@@ -119,9 +125,14 @@ export class LocalRuleProvider implements AIProvider {
       loseCondition: isBoss
         ? "プレイヤーのHPが0になる"
         : `${enemy}に捕まってHPが0になる（または時間切れ）`,
-      specialRule: isBoss
-        ? "HP50%以下で第二形態になり、攻撃が激化する"
-        : "アイテムを取るたびに敵が少し速くなり、最後の1個で本気を出す",
+      specialRule: [
+        isBoss
+          ? "HP50%以下で第二形態になり、攻撃が激化する"
+          : "アイテムを取るたびに敵が少し速くなり、最後の1個で本気を出す",
+        modifierRule ? `コメント特殊ルール: ${modifierRule}` : "",
+      ]
+        .filter(Boolean)
+        .join(" / "),
 
       difficulty: input.difficulty,
       duration: input.duration,
@@ -136,6 +147,8 @@ export class LocalRuleProvider implements AIProvider {
       ...kit,
 
       gameParams: buildParams(template, input.difficulty, input.duration),
+
+      modifiers,
 
       visuals: buildVisualsForIdea(enemy, item, isBoss),
 

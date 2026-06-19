@@ -306,6 +306,24 @@ button {
   margin-bottom: 10px;
 }
 
+.mod-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mod-chip {
+  background: rgba(59, 155, 255, 0.12);
+  border: 1px solid var(--blue);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: bold;
+  color: var(--blue);
+  cursor: help;
+}
+
 .idea-grid {
   margin: 0;
   display: flex;
@@ -772,6 +790,16 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.modelgen-badge {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--text-dim);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
 }
 
 /* ===== Visual Test Lab ===== */
