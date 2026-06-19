@@ -1,7 +1,13 @@
 import { z } from "zod";
 import type { GameIdea } from "../types/gameIdea";
+import { MODIFIER_IDS } from "../types/gameIdea";
+import type { VisualSpec } from "../types/visualSpec";
+import { applyModelRegistry } from "../utils/modelRegistry";
 
 export const GameTemplateIdSchema = z.enum(["collect-and-run", "boss-dodge"]);
+
+/** 特殊ルール(モディファイア)IDの配列。未知IDは弾き、壊れていたら空配列に補正する。 */
+export const GameModifiersSchema = z.array(z.enum(MODIFIER_IDS)).catch([]);
 export const GameDifficultySchema = z.enum(["easy", "normal", "chaos"]);
 export const VideoDurationSchema = z.enum(["shorts", "long"]);
 export const GeneratedBySchema = z.enum([
@@ -61,6 +67,9 @@ const VisualPartsSpecSchema = z
     vendingButtons: z.boolean().optional().catch(undefined),
     foodToppings: z.boolean().optional().catch(undefined),
     beak: z.boolean().optional().catch(undefined),
+    stripes: z.boolean().optional().catch(undefined),
+    tail: z.boolean().optional().catch(undefined),
+    hat: z.boolean().optional().catch(undefined),
   })
   .catch({});
 
@@ -81,7 +90,7 @@ export const VisualSpecSchema = z.object({
     ])
     .catch("unknown"),
   bodyShape: z
-    .enum(["sphere", "box", "capsule", "cylinder", "stack", "flat", "irregular"])
+    .enum(["sphere", "box", "capsule", "cylinder", "stack", "flat", "irregular", "torus"])
     .catch("sphere"),
   colorPalette: ColorPaletteSchema,
   parts: VisualPartsSpecSchema,
@@ -89,6 +98,8 @@ export const VisualSpecSchema = z.object({
   animationStyle: z
     .enum(["bounce", "float", "spin", "wobble", "stomp", "roll", "idle"])
     .catch("idle"),
+  modelUrl: z.string().optional().catch(undefined),
+  modelScale: z.coerce.number().min(0.1).max(10).optional().catch(undefined),
 });
 
 /** visualsはoptional。壊れていたらundefinedに落とし、利用側がresolveVisualsで補完する。 */
@@ -97,6 +108,17 @@ const GameVisualsSchema = z
     player: VisualSpecSchema,
     enemy: VisualSpecSchema,
     item: VisualSpecSchema,
+    boss: VisualSpecSchema.optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+
+/** AIレスポンス用: 一部の役割だけでも受け取れるゆるいvisualsスキーマ */
+const LooseGameVisualsSchema = z
+  .object({
+    player: VisualSpecSchema.optional().catch(undefined),
+    enemy: VisualSpecSchema.optional().catch(undefined),
+    item: VisualSpecSchema.optional().catch(undefined),
     boss: VisualSpecSchema.optional().catch(undefined),
   })
   .optional()
@@ -147,6 +169,8 @@ export const GameIdeaSchema = z.object({
     playerHp: 3,
   }),
 
+  modifiers: GameModifiersSchema,
+
   visuals: GameVisualsSchema,
 
   generatedBy: GeneratedBySchema.catch("local"),
@@ -179,13 +203,59 @@ export const LooseGameIdeaSchema = z.object({
   outroScript: z.string().optional().catch(undefined),
   nextEpisodePrompt: z.string().optional().catch(undefined),
   gameParams: GameParamsSchema.partial().optional().catch(undefined),
-  visuals: GameVisualsSchema,
+  modifiers: z.array(z.enum(MODIFIER_IDS)).optional().catch(undefined),
+  visuals: LooseGameVisualsSchema,
 });
 
 export type LooseGameIdea = z.infer<typeof LooseGameIdeaSchema>;
 
 function nonEmpty(v: string | undefined, fallback: string): string {
   return v && v.trim().length > 0 ? v.trim() : fallback;
+}
+
+/**
+ * AIが返した見た目とローカル辞書の見た目をハイブリッドにマージする。
+ * 方針:
+ *  - ローカル辞書にヒットした見た目(archetypeがunknown以外)は手調整済みなので優先
+ *  - 辞書から漏れた語(unknown)はAIの提案で置き換える
+ *  - playerは視認性優先のためAIに任せない
+ *  - AIにmodelUrlは指定させない(モデルはローカルのregistry管理)
+ */
+function mergeVisuals(
+  loose:
+    | {
+        player?: VisualSpec;
+        enemy?: VisualSpec;
+        item?: VisualSpec;
+        boss?: VisualSpec;
+      }
+    | undefined,
+  base: GameIdea["visuals"],
+  labels: { enemy: string; item: string }
+): GameIdea["visuals"] {
+  if (!loose) return base;
+
+  const pick = (
+    ai: VisualSpec | undefined,
+    local: VisualSpec | undefined,
+    fallbackLabel: string
+  ): VisualSpec | undefined => {
+    const localMissed = !local || local.archetype === "unknown";
+    if (!ai || !localMissed) return local;
+    return applyModelRegistry({
+      ...ai,
+      label: ai.label?.trim() ? ai.label.trim() : fallbackLabel,
+      modelUrl: undefined,
+      modelScale: undefined,
+    } as VisualSpec);
+  };
+
+  // baseは常にLocalRuleProviderが用意する。無い異常系はresolveVisualsに任せる。
+  if (!base) return undefined;
+  const enemy = pick(loose.enemy as VisualSpec | undefined, base.enemy, labels.enemy);
+  const item = pick(loose.item as VisualSpec | undefined, base.item, labels.item);
+  const boss = pick(loose.boss as VisualSpec | undefined, base.boss, labels.enemy);
+  return { ...base, enemy: enemy ?? base.enemy, item: item ?? base.item, boss: boss ?? base.boss };
 }
 
 function padList(v: string[] | undefined, fallback: string[], count: number): string[] {
@@ -236,7 +306,11 @@ export function mergeIdeaWithBase(
     outroScript: nonEmpty(loose.outroScript, base.outroScript),
     nextEpisodePrompt: nonEmpty(loose.nextEpisodePrompt, base.nextEpisodePrompt),
     gameParams: { ...base.gameParams, ...(loose.gameParams ?? {}) },
-    visuals: loose.visuals ?? base.visuals,
+    modifiers: loose.modifiers ?? base.modifiers,
+    visuals: mergeVisuals(loose.visuals, base.visuals, {
+      enemy: nonEmpty(loose.enemy, base.enemy),
+      item: nonEmpty(loose.item, base.item),
+    }),
     generatedBy,
   };
 }

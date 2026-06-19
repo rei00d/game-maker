@@ -7,6 +7,7 @@ import type {
   VisualSpec,
 } from "../types/visualSpec";
 import { hashString, seededPick } from "./textExtract";
+import { applyModelRegistry } from "./modelRegistry";
 
 type SpecCore = Omit<VisualSpec, "label" | "scale"> & { scale?: number };
 
@@ -38,6 +39,20 @@ const RULES: KeywordRule[] = [
       bodyShape: "sphere",
       colorPalette: { primary: "#a06a35", secondary: "#52300f", accent: "#7fb069" },
       parts: { eyes: true, sauceLines: true, foodToppings: true },
+      animationStyle: "wobble",
+    }),
+  },
+  {
+    keys: ["ちくわ", "チクワ", "竹輪", "ドーナツ", "浮き輪"],
+    build: (seed) => ({
+      archetype: "food",
+      bodyShape: "torus",
+      colorPalette: {
+        primary: seed % 5 === 0 ? "#f4a261" : "#e8c79e",
+        secondary: "#b67c4f",
+        accent: "#fff3c4",
+      },
+      parts: { stripes: true },
       animationStyle: "wobble",
     }),
   },
@@ -347,7 +362,7 @@ export function createVisualSpecFromText(label: string, role: VisualRole): Visua
     if (parts.eyes === undefined) parts.eyes = true;
   }
 
-  return {
+  const spec: VisualSpec = {
     label: cleaned || "？？？",
     archetype: core.archetype,
     bodyShape: core.bodyShape,
@@ -356,6 +371,8 @@ export function createVisualSpecFromText(label: string, role: VisualRole): Visua
     scale: core.scale ?? (core.archetype === "unknown" ? 0.9 + (seed % 5) * 0.05 : 1),
     animationStyle: core.animationStyle,
   };
+  // 外部glTFモデルが登録されていれば付与する(プレイヤーは常にプリミティブ)
+  return role === "player" ? spec : applyModelRegistry(spec);
 }
 
 /**
@@ -366,11 +383,18 @@ export function resolveVisuals(idea: GameIdea): Required<Omit<GameVisuals, "boss
   boss: VisualSpec;
 } {
   const v = idea.visuals;
+  // 保存済みspecにも(後から登録された)外部モデルを反映できるよう、ここでもregistryを通す
   return {
     player: v?.player ?? createVisualSpecFromText("プレイヤー", "player"),
-    enemy: v?.enemy ?? createVisualSpecFromText(idea.enemy ?? "", "enemy"),
-    item: v?.item ?? createVisualSpecFromText(idea.item ?? "", "item"),
-    boss: v?.boss ?? createVisualSpecFromText(idea.enemy ?? "", "boss"),
+    enemy: v?.enemy
+      ? applyModelRegistry(v.enemy)
+      : createVisualSpecFromText(idea.enemy ?? "", "enemy"),
+    item: v?.item
+      ? applyModelRegistry(v.item)
+      : createVisualSpecFromText(idea.item ?? "", "item"),
+    boss: v?.boss
+      ? applyModelRegistry(v.boss)
+      : createVisualSpecFromText(idea.enemy ?? "", "boss"),
   };
 }
 

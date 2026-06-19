@@ -473,6 +473,50 @@ export function Tentacles({
   );
 }
 
+/** 体に巻く横縞(焼き色・模様)。円柱状の帯を体に重ねる。 */
+export function Stripes({ face, color }: { face: FaceMetrics; color: string }) {
+  const r = face.halfW + 0.03;
+  return (
+    <group>
+      {[0.35, 0.6].map((f, i) => (
+        <mesh key={i} position={[0, face.topY * f, 0]}>
+          <cylinderGeometry args={[r, r, 0.07, 20]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** 後ろ向きのしっぽ */
+export function Tail({ face, color }: { face: FaceMetrics; color: string }) {
+  return (
+    <mesh
+      position={[0, face.topY * 0.45, -(face.halfW + 0.16)]}
+      rotation={[-Math.PI / 2 - 0.4, 0, 0]}
+    >
+      <coneGeometry args={[0.09, 0.32, 8]} />
+      <meshStandardMaterial color={color} />
+    </mesh>
+  );
+}
+
+/** 頭の上の帽子 */
+export function Hat({ face, color }: { face: FaceMetrics; color: string }) {
+  return (
+    <group position={[0, face.topY, 0]}>
+      <mesh position={[0, 0.02, 0]}>
+        <cylinderGeometry args={[face.halfW * 0.62, face.halfW * 0.62, 0.04, 16]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+      <mesh position={[0, 0.13, 0]}>
+        <cylinderGeometry args={[face.halfW * 0.36, face.halfW * 0.4, 0.2, 16]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
 /** ツノ(動物の耳としても使う) */
 export function Horns({ face, color }: { face: FaceMetrics; color: string }) {
   return (

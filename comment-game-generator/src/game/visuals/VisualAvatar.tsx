@@ -1,8 +1,9 @@
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { VisualSpec } from "../../types/visualSpec";
 import { hashString } from "../../utils/textExtract";
+import { useIdleAnimation } from "./useIdleAnimation";
+import { ModelAvatar } from "./ModelAvatar";
 import {
   Antenna,
   ArmsPair,
@@ -12,11 +13,14 @@ import {
   ClockFace,
   Eyes,
   FridgeFace,
+  Hat,
   Horns,
   LegSet,
   Mouth,
   SauceTop,
   Spikes,
+  Stripes,
+  Tail,
   Tentacles,
   VendingFace,
   Wheels,
@@ -55,6 +59,8 @@ function faceMetricsFor(spec: VisualSpec): FaceMetrics {
       return { topY: 0.26, frontZ: 0.37, eyeY: 0.18, halfW: 0.46 };
     case "irregular":
       return { topY: 1.0, frontZ: 0.4, eyeY: 0.62, halfW: 0.45 };
+    case "torus":
+      return { topY: 1.0, frontZ: 0.2, eyeY: 0.74, halfW: 0.5 };
     case "sphere":
     default:
       return { topY: 1.05, frontZ: 0.42, eyeY: 0.66, halfW: 0.5 };
@@ -120,6 +126,14 @@ function Body({ spec, seed }: { spec: VisualSpec; seed: number }) {
           <meshStandardMaterial color={c.primary} />
         </mesh>
       );
+    case "torus":
+      // 正面向きのリング(ドーナツ・ちくわ・浮き輪系)
+      return (
+        <mesh position={[0, 0.5, 0]} castShadow>
+          <torusGeometry args={[0.32, 0.18, 14, 28]} />
+          <meshStandardMaterial color={c.primary} />
+        </mesh>
+      );
     case "irregular": {
       // seedで決まる3パーツの寄せ集め(雲・謎生物向け)
       const o1 = ((seed % 13) - 6) / 40;
@@ -153,10 +167,10 @@ function Body({ spec, seed }: { spec: VisualSpec; seed: number }) {
 }
 
 /**
- * VisualSpecをプリミティブ形状の組み合わせとして描画するコアコンポーネント。
+ * VisualSpecをプリミティブ形状の組み合わせとして描画する。
  * 足元がy=0、身長がおよそ size になる。
  */
-export function VisualAvatar({
+export function ProceduralAvatar({
   spec,
   size = 1,
   animate = false,
@@ -164,47 +178,19 @@ export function VisualAvatar({
 }: VisualAvatarProps) {
   const seed = useMemo(() => hashString(spec?.label || "x"), [spec?.label]);
   const animRef = useRef<THREE.Group>(null);
-  const phase = (seed % 100) * 0.0628;
-
-  useFrame((state) => {
-    if (!animate) return;
-    const g = animRef.current;
-    if (!g) return;
-    const t = state.clock.elapsedTime + phase;
-    switch (spec.animationStyle) {
-      case "bounce":
-        g.position.y = Math.abs(Math.sin(t * 4)) * 0.09;
-        break;
-      case "wobble":
-        g.scale.set(1 + Math.sin(t * 5) * 0.06, 1 - Math.sin(t * 5) * 0.07, 1 + Math.cos(t * 4.3) * 0.05);
-        break;
-      case "spin":
-        g.rotation.y = t * 1.6;
-        break;
-      case "float":
-        g.position.y = 0.08 + Math.sin(t * 2) * 0.07;
-        g.rotation.y = Math.sin(t * 0.8) * 0.15;
-        break;
-      case "stomp":
-        g.rotation.z = Math.sin(t * 3.2) * 0.06;
-        g.position.y = Math.max(0, Math.sin(t * 6.4)) * 0.03;
-        break;
-      case "roll":
-        g.rotation.x = Math.sin(t * 6) * 0.05;
-        g.position.y = Math.abs(Math.sin(t * 6)) * 0.02;
-        break;
-      case "idle":
-      default:
-        g.scale.y = 1 + Math.sin(t * 2) * 0.02;
-        break;
-    }
-  });
+  useIdleAnimation(
+    animRef,
+    spec?.animationStyle ?? "idle",
+    animate,
+    (seed % 100) * 0.0628
+  );
 
   if (!spec) return null;
   const c = spec.colorPalette ?? DEFAULT_PALETTE;
   const p = spec.parts ?? {};
   const face = faceMetricsFor(spec);
-  const isVacuum = spec.archetype === "machine" && spec.bodyShape === "cylinder" && (p.wheels ?? 0) > 0;
+  const isVacuum =
+    spec.archetype === "machine" && spec.bodyShape === "cylinder" && (p.wheels ?? 0) > 0;
 
   return (
     <group scale={size * (spec.scale || 1)}>
@@ -251,6 +237,10 @@ export function VisualAvatar({
           />
         )}
 
+        {p.stripes && <Stripes face={face} color={c.secondary} />}
+        {p.tail && <Tail face={face} color={c.secondary} />}
+        {p.hat && <Hat face={face} color={c.accent} />}
+
         {p.spikes && <Spikes face={face} color={c.accent} />}
         {(p.tentacles ?? 0) > 0 && <Tentacles count={p.tentacles!} color={c.primary} />}
         {p.horns && <Horns face={face} color={c.secondary} />}
@@ -265,4 +255,23 @@ export function VisualAvatar({
       </group>
     </group>
   );
+}
+
+/**
+ * アバター描画の入口(ハイブリッド)。
+ * spec.modelUrl があれば外部glTFモデルを使い、
+ * ロード中・失敗時・未指定時はプリミティブ生成(ProceduralAvatar)を描く。
+ */
+export function VisualAvatar(props: VisualAvatarProps) {
+  if (props.spec?.modelUrl) {
+    return (
+      <ModelAvatar
+        spec={props.spec}
+        size={props.size}
+        animate={props.animate}
+        fallback={<ProceduralAvatar {...props} />}
+      />
+    );
+  }
+  return <ProceduralAvatar {...props} />;
 }

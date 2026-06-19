@@ -13,5 +13,6 @@ export default defineConfig({
     "ANTHROPIC_",
     "GEMINI_",
     "OPENROUTER_",
+    "MESHY_",
   ],
 });

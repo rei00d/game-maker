@@ -17,7 +17,8 @@ export type VisualBodyShape =
   | "cylinder"
   | "stack"
   | "flat"
-  | "irregular";
+  | "irregular"
+  | "torus";
 
 export type VisualAnimationStyle =
   | "bounce"
@@ -44,6 +45,12 @@ export interface VisualPartsSpec {
   vendingButtons?: boolean;
   foodToppings?: boolean;
   beak?: boolean;
+  /** 体に巻く横縞(焼き色・模様) */
+  stripes?: boolean;
+  /** 後ろに生えるしっぽ */
+  tail?: boolean;
+  /** 頭の上の帽子 */
+  hat?: boolean;
 }
 
 export interface VisualSpec {
@@ -58,6 +65,14 @@ export interface VisualSpec {
   parts: VisualPartsSpec;
   scale: number;
   animationStyle: VisualAnimationStyle;
+
+  /**
+   * 外部3Dモデル(glTF/glb)のURL。設定されていればモデルを読み込み、
+   * 読み込み失敗時はプリミティブ生成にフォールバックする。
+   */
+  modelUrl?: string;
+  /** モデル正規化後の追加スケール(1=身長ぴったり) */
+  modelScale?: number;
 }
 
 export interface GameVisuals {
